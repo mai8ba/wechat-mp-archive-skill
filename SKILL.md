@@ -5,7 +5,7 @@ display_name_en: WeChat MP Archive CLI
 description: 微信公众号文章归档命令行工具。通过命令行菜单问答或子命令，把公众号文章与评论批量导出到本地 Markdown/HTML/TXT/PDF，正文图片自动本地化。无需网页界面，只有微信读书扫码登录需要展示一张二维码图片。当用户说「导出公众号文章」「归档公众号」「备份公众号」「下载公众号全部文章」「抓公众号评论」「wechat-mp-archive」时使用本技能。支持三种模式：自己的号（公众号后台，含评论）、别人的号（微信读书扫码，整号正文）、单篇链接（免登录）。
 description_zh: 命令行批量归档公众号文章与评论到本地，导出 Markdown/HTML/TXT/PDF，无网页界面，仅扫码时需展示二维码。
 description_en: Archive WeChat Official Account articles and comments to local Markdown/HTML/TXT/PDF via CLI, no web UI needed.
-version: 1.0.0
+version: 1.0.1
 slug: wechat-mp-archive-cli
 displayName: 微信公众号文章归档命令行
 summary: 命令行批量归档公众号文章与评论，导出 Markdown/HTML/TXT/PDF，无需网页界面。
