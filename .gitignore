@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.mitmvenv/
+venv/
+
+# 凭证与本地数据（绝不入库）
+config.json
+credentials.json
+articles.json
+comment_map_cache.json
+mitm.log
+mitm.err
+
+# 导出产物
+output/
+state/
+weread_qr_*.jpg
+
+# 系统
+.DS_Store
+*.swp
