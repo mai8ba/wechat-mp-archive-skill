@@ -544,8 +544,9 @@ def resolve_book_id(cookie: str, keyword: str):
         return biz_to_book_id(keyword), ""
     # 按名称搜索
     try:
-        data = weread_get(cookie, "/store/search",
-                          {"keyword": urllib.parse.quote(keyword), "scope": "2", "v": "2", "count": "10"})
+        data = _weread_session().get("https://i.weread.qq.com/store/search",
+                                     params={"keyword": keyword, "scope": "2", "v": "2", "count": "10"},
+                                     headers={"Cookie": cookie}, timeout=30).json()
         for b in data.get("books", []):
             info = b.get("bookInfo", {})
             if info.get("bookId", "").startswith("MP_"):
