@@ -186,6 +186,36 @@ def cmd_qr(argv):
             "hint": "用微信扫这张二维码并在手机上确认，然后运行： login weread <uuid>"})
 
 
+def cmd_verify(argv):
+    """打开受控浏览器窗口，等人工过一次微信「环境异常」验证；之后抓取都走这个 profile。"""
+    import argparse
+    p = argparse.ArgumentParser(prog="verify")
+    p.add_argument("--url", default="")
+    ns = p.parse_args(argv)
+    url = ns.url.strip()
+    if not url and ARTICLES_CACHE.exists():
+        try:
+            cached = json.loads(ARTICLES_CACHE.read_text(encoding="utf-8"))
+            url = next((a.get("url") for a in (cached.get("articles") or []) if a.get("url")), "")
+        except Exception:
+            url = ""
+    if not url:
+        result({"ok": False, "error": "没有可用的文章链接：先运行 list 拿到文章的 url，或用 --url 指定"})
+        return
+    print(f"[验证] 打开浏览器窗口：{url[:70]} …", flush=True)
+    print("[验证] 若出现「环境异常」，请点绿色「去验证」并完成滑块；成功后窗口会自己关闭。", flush=True)
+    try:
+        html = core.browser_fetch_html(url, headless=False,
+                                       goto_timeout_ms=120000, wait_ms=480000)
+    except Exception as e:
+        result({"ok": False, "error": f"打开浏览器失败：{e}"})
+        return
+    ok = bool(core.extract_content_html(html))
+    result({"ok": ok,
+            "hint": "验证通过：之后 export 会自动用受控浏览器兜底" if ok
+                    else "还没拿到正文：请在窗口里完成验证后重跑 verify，或直接重跑 export"})
+
+
 def cmd_login_weread(argv):
     """同步轮询扫码结果，成功后把 Cookie 写入 config。"""
     import requests
@@ -469,8 +499,9 @@ def cmd_menu(argv):
         print("  4) 从列表勾选导出")
         print("  5) 粘贴链接直接下载（免登录）")
         print("  6) 查看/修改配置")
+        print("  7) 浏览器验证（导出被“环境异常”拦住时用）")
         print("  0) 退出")
-        choice = _ask("\n请选择 [0-6]: ")
+        choice = _ask("\n请选择 [0-7]: ")
         if choice == "0":
             print("再见。")
             break
@@ -505,6 +536,9 @@ def cmd_menu(argv):
             kv = _ask("要改配置吗？（如 keyword=名字，直接回车跳过）: ")
             if "=" in kv:
                 cmd_config(["set", kv])
+        elif choice == "7":
+            print("\n导出报「环境异常」时用：会打开一个浏览器窗口，你在窗口里点「去验证」完成一次即可。")
+            cmd_verify([])
         else:
             print("无效选择。")
 
@@ -522,6 +556,7 @@ def main():
         "setup": cmd_setup,
         "doctor": cmd_doctor,
         "qr": cmd_qr,
+        "verify": cmd_verify,
         "login": lambda a: (cmd_login_weread(a[1:]) if a and a[0] == "weread"
                             else cmd_login_mp(a[1:]) if a and a[0] == "mp"
                             else result({"ok": False, "error": "用法：login weread <uuid> | login mp"})),
@@ -533,7 +568,7 @@ def main():
     fn = handlers.get(cmd)
     if not fn:
         print("未知命令：" + cmd)
-        print("可用：menu | setup | doctor | qr | login | list | export | download | config")
+        print("可用：menu | setup | doctor | qr | verify | login | list | export | download | config")
         sys.exit(1)
     fn(rest)
 
