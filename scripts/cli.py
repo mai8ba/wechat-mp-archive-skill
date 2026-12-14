@@ -371,6 +371,10 @@ def cmd_export(argv):
         return
     cached = json.loads(ARTICLES_CACHE.read_text(encoding="utf-8"))
     cfg, ns = _build_export_cfg(cached.get("cfg", {}), argv)
+    # 凭证始终取当前配置里的最新值（缓存里的可能是旧票，会导致 -2012 登录超时）
+    for _k in ("weread_cookie", "mp_cookie", "token", "fingerprint"):
+        if core.CONFIG.get(_k):
+            cfg[_k] = core.CONFIG[_k]
     mode = ns.mode or cached.get("mode") or core.resolve_mode(cfg)
     cfg["mode"] = mode
     articles = cached.get("articles") or []
