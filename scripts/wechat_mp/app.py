@@ -832,8 +832,6 @@ def _diagnose_article_html(raw_html: str) -> str:
         return "语音消息类型，无图文正文"
     if "扫码登录" in html or ("login" in low and "weread" in low and "js_content" not in html):
         return "返回登录/引导页，Cookie 可能失效"
-    if "登录超时" in html or "-2012" in html:
-        return "微信读书登录已过期（-2012），请重新扫码登录"
     return f"页面无 js_content（{len(html)} 字节）"
 
 
@@ -1263,6 +1261,46 @@ def fetch_article_html_direct(url: str) -> str:
                                 timeout=40, allow_redirects=True, verify=False)
     response.raise_for_status()
     return response.text
+
+
+def _browser_profile_dir() -> str:
+    """受控浏览器 profile 目录：跟着配置文件走（默认 ~/.wechat-mp-archive/chrome-profile）。"""
+    return str(CONFIG_FILE.parent / "chrome-profile")
+
+
+def browser_fetch_html(url: str, headless: bool = True,
+                       goto_timeout_ms: int = 90000, wait_ms: int = 20000) -> str:
+    """用受控浏览器（持久化 profile）打开文章页，返回渲染后的 HTML。
+
+    公众号直连返回「环境异常」验证页时走这条路：先在 profile 里人工过一次验证，
+    之后同一 profile 的访问都带验证凭据，脚本即可稳定拿到正文。
+    """
+    from playwright.sync_api import sync_playwright
+
+    launch = {"headless": headless, "user_agent": UA,
+              "args": ["--disable-blink-features=AutomationControlled"]}
+    exe = find_chromium_executable()
+    if exe:
+        launch["executable_path"] = exe
+    with sync_playwright() as p:
+        ctx = p.chromium.launch_persistent_context(_browser_profile_dir(), **launch)
+        try:
+            pg = ctx.pages[0] if ctx.pages else ctx.new_page()
+            try:
+                pg.goto(url, timeout=goto_timeout_ms, wait_until="domcontentloaded")
+            except Exception:
+                pass
+            try:
+                pg.wait_for_selector("#js_content", timeout=wait_ms)
+            except Exception:
+                pass
+            time.sleep(0.8)
+            return pg.content()
+        finally:
+            try:
+                ctx.close()
+            except Exception:
+                pass
 
 
 _PICTURE_LIST_START = re.compile(r"""(?:\bpicture_page_info_list|["']picture_page_info_list["'])\s*:\s*\[""")
@@ -2171,6 +2209,18 @@ def _export_one(art: dict, out_dir: Path, formats: set, comments_by_mid: dict,
                             else "正文由短链直访获取")
             else:
                 notes.append(f"短链直访：{_diagnose_article_html(raw2)}")
+                # 通路3：受控浏览器（直连被"环境异常"拦下时，用验证过的 profile 抓渲染后的正文）
+                try:
+                    raw3 = browser_fetch_html(art["url"])
+                    c3 = extract_content_html(raw3)
+                    if c3:
+                        raw_html, content_html = raw3, c3
+                        source = "受控浏览器"
+                        logs.append("直连被拦（环境异常），已改用受控浏览器抓取成功")
+                    else:
+                        notes.append(f"受控浏览器：{_diagnose_article_html(raw3)}")
+                except Exception as e:
+                    notes.append(f"受控浏览器：{_brief_err(e)}")
         except Exception as e:
             notes.append(f"短链直访：{_brief_err(e)}")
 
