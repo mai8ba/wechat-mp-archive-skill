@@ -5,7 +5,7 @@ display_name_en: WeChat MP Archive CLI
 description: 微信公众号文章归档命令行工具。通过命令行菜单问答或子命令，把公众号文章与评论批量导出到本地 Markdown/HTML/TXT/PDF，正文图片自动本地化。无需网页界面，只有微信读书扫码登录需要展示一张二维码图片。当用户说「导出公众号文章」「归档公众号」「备份公众号」「下载公众号全部文章」「抓公众号评论」「wechat-mp-archive」时使用本技能。支持三种模式：自己的号（公众号后台，含评论）、别人的号（微信读书扫码，整号正文）、单篇链接（免登录）。
 description_zh: 命令行批量归档公众号文章与评论到本地，导出 Markdown/HTML/TXT/PDF，无网页界面，仅扫码时需展示二维码。
 description_en: Archive WeChat Official Account articles and comments to local Markdown/HTML/TXT/PDF via CLI, no web UI needed.
-version: 1.0.3
+version: 1.1.0
 slug: wechat-mp-archive-cli
 displayName: 微信公众号文章归档命令行
 summary: 命令行批量归档公众号文章与评论，导出 Markdown/HTML/TXT/PDF，无需网页界面。
@@ -69,6 +69,7 @@ python <cli> download --urls "https://mp.weixin.qq.com/s/xxx" "https://mp.weixin
 
 #### 其他子命令
 - `doctor` — 环境自检
+- `verify` — **导出被“环境异常”拦住时用**：打开一个受控浏览器窗口，用户在里面点一次「去验证」完成滑块，之后抓取自动走这个已验证的窗口（详见下方“风控与验证”）
 - `config show` / `config set keyword=名字` / `config clear` — 查看/改/清空凭证与设置
 - `qr weread --show` — 生成二维码并用系统看图程序弹出（交互菜单里用）
 
@@ -90,9 +91,19 @@ python <cli> download --urls "https://mp.weixin.qq.com/s/xxx" "https://mp.weixin
 - **评论只有模式1能抓**：微信只允许抓自己公众号的评论（需后台"留言管理"权限）。模式2/3 只能拿正文，勾了 `--comments` 也会明确提示"仅模式1支持"。
 - **扫码**：微信读书是纯 HTTP 扫码（一张二维码图片，无需浏览器）；公众号后台是微信官方后台登录，必须弹系统浏览器扫码。
 - **链接失效/被删**：微信读书列表是索引快照，部分文章原文已删，任何通路都取不到正文，重试无效。单篇链接若报"未提取到正文"，通常是链接失效或触发风控，换链接或走模式2。
-- **导出慢是正常**：逐篇串行下载（约1篇/1.2秒）是为了防微信风控，不要改并发。
-- **crash 保护**：`export_worker` 内单篇失败不会中断整批，失败项会记在日志里。
-- **凭证时效**：公众号后台 token 时效短，报 ret≠0 就重新 `login mp`；微信读书 Cookie 失效就重新扫码。
+- **导出慢是正常**：逐篇串行下载（每篇间隔 2.5~5 秒随机、补链接 1.2~2.8 秒随机）是为了防微信风控，不要改并发、不要缩短间隔。
+- **crash 保护**：`export_worker` 内单篇失败不会中断整批，失败项会记在日志里；**登录过期（-2012）例外**——第一篇发现就中止并提示重新扫码，不会空转几百篇。
+- **凭证时效**：公众号后台 token 时效短，报 ret≠0 就重新 `login mp`；微信读书 Cookie（wr_skey）约 30 分钟过期，报 -2012 就重新 `qr weread` + `login weread`。
+
+## 风控与验证（实测避坑）
+
+1. **“环境异常”不是封号**：短时间高频直连 `mp.weixin.qq.com` 会被重定向到验证页（页面上只有一句“当前环境异常，完成验证后即可继续访问”+「去验证」按钮）。账号、公众号本身都正常，只影响“脚本直连原文”这一条路；微信读书通道不受影响。
+2. **被拦了怎么办（三步）**：
+   - 先停手，别硬刷（硬刷会延长限制）；
+   - 跑 `python <cli> verify` → 会弹一个浏览器窗口 → 用户在窗口里点「去验证」完成滑块（通常 10 秒内）。验证凭据存在 `~/.wechat-mp-archive/chrome-profile/`，之后同一台机器复用；
+   - 继续 `export`，抓取会自动按“微信读书 → 短链直连 → 受控浏览器”三级回退，日志会写明用了哪条通路。
+3. **为什么有些文章导不出**：微信读书对新文章可能只给纯脚本页（页面里没有正文），直连又被拦——这时只能靠受控浏览器。所以批量导出前，**先跑一次 `verify` 预热**，能省掉中途卡住。
+4. **验证只对这台机器的这个 profile 有效**：换机器/删了 `chrome-profile` 目录就要重新验证一次。
 
 ## 参考
 
