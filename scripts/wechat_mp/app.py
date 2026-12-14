@@ -832,6 +832,8 @@ def _diagnose_article_html(raw_html: str) -> str:
         return "语音消息类型，无图文正文"
     if "扫码登录" in html or ("login" in low and "weread" in low and "js_content" not in html):
         return "返回登录/引导页，Cookie 可能失效"
+    if "登录超时" in html or "-2012" in html:
+        return "微信读书登录已过期（-2012），请重新扫码登录"
     return f"页面无 js_content（{len(html)} 字节）"
 
 
@@ -863,7 +865,7 @@ def attach_short_urls(cookie: str, articles: list, task=None, save_path=None) ->
                 pass
         if task and (i % 20 == 0 or i == len(todo)):
             task_log(task, f"  短链补全进度 {i}/{len(todo)}，成功 {done} 篇")
-        time.sleep(0.35)
+        time.sleep(random.uniform(1.2, 2.8))
     if task:
         task_log(task, f"短链补全完成：成功 {done}/{len(todo)} 篇"
                        + (f"，已保存 {save_path}" if save_path is not None and done else ""))
@@ -2560,6 +2562,12 @@ def export_worker(task_id: str):
                 success, cc, logs = False, 0, []
                 err_msg = str(e)
                 task_log(task, f"  [失败] {art['title'][:40]}：{e}")
+                if "登录已过期" in err_msg or "-2012" in err_msg:
+                    task["status"] = "error"
+                    task["error"] = ("微信读书登录已过期（-2012），已中止导出，"
+                                     f"已成功 {ok}/{total} 篇。请重新扫码登录后继续剩余篇目。")
+                    task_log(task, f"登录已失效，导出中止（已成功 {ok}/{total} 篇）")
+                    return
             if success:
                 ok += 1
                 total_comments += cc
@@ -2571,8 +2579,8 @@ def export_worker(task_id: str):
                             "success": success, "error": err_msg})
             # 实时进度：每完成一篇就暴露给前端，列表可即时移除成功项/标红失败项
             task["results_sofar"] = list(results)
-            # 串行限速：篇与篇之间暂停，降低风控概率
-            time.sleep(1.2)
+            # 串行限速：篇与篇之间随机暂停，降低风控概率
+            time.sleep(random.uniform(2.5, 5.0))
 
         task["result"] = {"ok": ok, "total": len(articles), "comments": total_comments,
                           "formats": sorted(formats), "dir": str(out_dir), "results": results}
